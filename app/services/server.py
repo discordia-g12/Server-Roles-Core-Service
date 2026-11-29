@@ -1,21 +1,27 @@
 import asyncio
 import logging
+import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.boosts import ANIMATED_ICON_LEVEL, BANNER_LEVEL, VANITY_INVITE_LEVEL
 from app.core.permissions import Permission
 from app.exceptions import (
     BadRequestError,
+    BoostLevelRequiredError,
     ForbiddenError,
     MissingServerPermissionError,
     ServerNotFoundError,
     UnprocessableEntityError,
+    VanityCodeTakenError,
 )
+from app.models.server_invite import ServerInvite
 from app.models.server_member import ServerMember
 from app.repositories.server import ServerRepository
 from app.schemas.admin import DeletedServerResponse
@@ -30,6 +36,8 @@ ICONS_PREFIX = "server-icons"
 # Dentro de server-icons/: es el único prefijo que el usuario IAM del servicio puede escribir y que el bucket
 # publica (infra/terraform/locals.tf, media_writers). Un prefijo propio necesitaría un apply de Terraform.
 BANNERS_PREFIX = f"{ICONS_PREFIX}/banners"
+# Código de la invitación propia (nivel 3): de 3 a 16 caracteres, minúsculas, números y guiones (no al borde)
+VANITY_CODE_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,14}[a-z0-9]$")
 
 
 def _to_naive_utc(value: datetime) -> datetime:
@@ -105,13 +113,22 @@ class ServerService:
         return await self._with_my_permissions(db, updated, user_id)
 
     async def _replace_image(
-        self, db: AsyncSession, server, file: UploadFile, field: str, prefix: str, size, save, user_id: str
+        self,
+        db: AsyncSession,
+        server,
+        file: UploadFile,
+        field: str,
+        prefix: str,
+        size,
+        save,
+        user_id: str,
+        allow_animated: bool = False,
     ):
         """Sube la imagen nueva, la guarda y recién después borra la anterior. Si falla la base, borra la que
         subió (no la referencia nadie) y el servidor queda como estaba."""
         previous_url = getattr(server, field)
 
-        image = normalize_image(await file.read(), size)
+        image = normalize_image(await file.read(), size, allow_animated=allow_animated)
         new_url = await asyncio.to_thread(storage.upload_image, image, prefix)
         try:
             updated = await save(db, server, new_url, updated_by=user_id)
@@ -135,10 +152,18 @@ class ServerService:
         return updated
 
     async def update_icon(self, db: AsyncSession, server_id: uuid.UUID, user_id: str, icon: UploadFile):
-        """Reemplaza el ícono (cuadrado de 256 px)."""
+        """Reemplaza el ícono (cuadrado de 256 px). Con nivel 1 de boost puede ser animado (GIF o WebP animado)."""
         server = await self._get_manageable_server(db, server_id, user_id)
         updated = await self._replace_image(
-            db, server, icon, "icon_url", ICONS_PREFIX, ICON_SIZE, self.repo.set_icon, user_id
+            db,
+            server,
+            icon,
+            "icon_url",
+            ICONS_PREFIX,
+            ICON_SIZE,
+            self.repo.set_icon,
+            user_id,
+            allow_animated=server.boost_level >= ANIMATED_ICON_LEVEL,
         )
         return await self._with_my_permissions(db, updated, user_id)
 
@@ -149,8 +174,11 @@ class ServerService:
         return await self._with_my_permissions(db, updated, user_id)
 
     async def update_banner(self, db: AsyncSession, server_id: uuid.UUID, user_id: str, banner: UploadFile):
-        """Reemplaza el banner (16:9, 960x540)."""
+        """Reemplaza el banner (16:9, 960x540). Es beneficio del nivel 2 de boost: sin el nivel, 403. Un banner que
+        ya estaba se conserva aunque el servidor baje de nivel, y quitarlo se puede siempre."""
         server = await self._get_manageable_server(db, server_id, user_id)
+        if server.boost_level < BANNER_LEVEL:
+            raise BoostLevelRequiredError(BANNER_LEVEL, "Server banner")
         updated = await self._replace_image(
             db, server, banner, "banner_url", BANNERS_PREFIX, BANNER_SIZE, self.repo.set_banner, user_id
         )
@@ -160,6 +188,47 @@ class ServerService:
         """Quita el banner y borra el archivo."""
         server = await self._get_manageable_server(db, server_id, user_id)
         updated = await self._remove_image(db, server, "banner_url", self.repo.set_banner, user_id)
+        return await self._with_my_permissions(db, updated, user_id)
+
+    async def set_vanity_invite(self, db: AsyncSession, server_id: uuid.UUID, user_id: str, code: str):
+        """
+        Invitación propia (vanity URL), beneficio del nivel 3 de boost: el servidor elige el código, sin límite de
+        usos ni vencimiento, y se une con el mismo POST /invites/{code}/join. Reemplaza la anterior si había.
+        """
+        server = await self._get_manageable_server(db, server_id, user_id)
+        if server.boost_level < VANITY_INVITE_LEVEL:
+            raise BoostLevelRequiredError(VANITY_INVITE_LEVEL, "A custom invite URL")
+        code = code.strip().lower()
+        if not VANITY_CODE_PATTERN.match(code):
+            raise UnprocessableEntityError(
+                "The invite code must be 3 to 16 characters: lowercase letters, numbers and inner hyphens.",
+                invalid_params=[{"name": "code", "reason": "invalid format"}],
+            )
+        if code == server.vanity_invite_code:
+            return await self._with_my_permissions(db, server, user_id)
+
+        existing = await self.repo.get_invite(db, code)
+        if existing and not (existing.server_id == server.id and existing.is_vanity):
+            raise VanityCodeTakenError()
+
+        await self.repo.delete_vanity_invites(db, server.id)
+        db.add(ServerInvite(code=code, server_id=server.id, inviter_id=user_id, is_vanity=True))
+        try:
+            # Guarda la invitación y el código del servidor juntos, y avisa con server.updated
+            updated = await self.repo.update_server(db, server, {"vanity_invite_code": code}, updated_by=user_id)
+        except IntegrityError:
+            # Otro servidor lo tomó entre la verificación y el commit
+            await db.rollback()
+            raise VanityCodeTakenError() from None
+        return await self._with_my_permissions(db, updated, user_id)
+
+    async def remove_vanity_invite(self, db: AsyncSession, server_id: uuid.UUID, user_id: str):
+        """Quita la invitación propia: el código queda libre para cualquiera."""
+        server = await self._get_manageable_server(db, server_id, user_id)
+        if server.vanity_invite_code is None:
+            return await self._with_my_permissions(db, server, user_id)
+        await self.repo.delete_vanity_invites(db, server.id)
+        updated = await self.repo.update_server(db, server, {"vanity_invite_code": None}, updated_by=user_id)
         return await self._with_my_permissions(db, updated, user_id)
 
     async def get_member_user_ids(self, db: AsyncSession, server_id: uuid.UUID) -> list[str]:

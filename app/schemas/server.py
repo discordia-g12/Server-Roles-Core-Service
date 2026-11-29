@@ -64,8 +64,20 @@ class ServerResponse(BaseModel):
     # Suspendido por el staff (ADR-002): sigue en la lista del miembro, con el cartel "suspended" y sin
     # canales ni categorías
     is_suspended: bool = False
+    # Nivel de boost (0 a 3, lo decide Payments): los clientes muestran la insignia y habilitan cada beneficio
+    boost_level: int = 0
+    # Invitación propia (nivel 3), si tiene: se une con POST /invites/{code}/join
+    vanity_invite_code: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class VanityInviteUpdate(BaseModel):
+    """PUT /servers/{id}/vanity-invite."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=3, max_length=16, examples=["mi-servidor"])
 
 
 def member_server_view(server) -> ServerResponse:

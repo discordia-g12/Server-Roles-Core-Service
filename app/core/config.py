@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     rabbitmq_user: str = "admin"
     rabbitmq_password: str = "admin"
     rabbitmq_exchange: str = "server.events"
+    # Eventos de Payments que consume este servicio (nivel de boost, ADR-001 de Payments §2.10)
+    payments_exchange: str = "payments.events"
+    payments_queue: str = "server_roles_payments_events"
 
     # Íconos de servidor (S3). Las claves son las del usuario IAM propio del servicio: no se usa el
     # rol ni la metadata de la EC2, así el servicio anda igual en cualquier nodo.
