@@ -121,6 +121,7 @@ def test_owner_can_view_and_send():
         "mentionable_role_ids": [],
         "can_manage_messages": True,
         "can_add_reactions": True,
+        "boost_level": 0,
     }
 
 

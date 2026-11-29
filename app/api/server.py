@@ -31,6 +31,7 @@ from app.schemas.server import (
     ServerMemberPage,
     ServerResponse,
     ServerUpdate,
+    VanityInviteUpdate,
     member_server_view,
 )
 from app.schemas.server_transfer import ServerTransferCreate, ServerTransferResponse
@@ -138,6 +139,30 @@ async def remove_server_banner_endpoint(
     """Quita el banner. Devuelve el servidor sin banner."""
     service = ServerService(ServerRepository())
     return await service.remove_banner(db, server_id=server_id, user_id=user_id)
+
+
+@router.put("/servers/{server_id}/vanity-invite", response_model=ServerResponse, status_code=200)
+async def set_vanity_invite_endpoint(
+    server_id: uuid.UUID,
+    body: VanityInviteUpdate,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
+    """Invitación propia (beneficio del nivel 3 de boost). 403 `boost-level-required` sin el nivel, 409 si el código
+    ya está tomado. Devuelve el servidor con `vanity_invite_code`."""
+    service = ServerService(ServerRepository())
+    return await service.set_vanity_invite(db, server_id=server_id, user_id=user_id, code=body.code)
+
+
+@router.delete("/servers/{server_id}/vanity-invite", response_model=ServerResponse, status_code=200)
+async def remove_vanity_invite_endpoint(
+    server_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_current_user_id),
+):
+    """Quita la invitación propia; el código queda libre."""
+    service = ServerService(ServerRepository())
+    return await service.remove_vanity_invite(db, server_id=server_id, user_id=user_id)
 
 
 @router.get("/servers/{server_id}/members", response_model=ServerMemberPage, status_code=200)
