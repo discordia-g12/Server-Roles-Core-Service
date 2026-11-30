@@ -236,6 +236,9 @@ class InviteService:
         
         if not invite:
             raise HTTPException(status_code=404, detail="Invite not found.")
+        if invite.is_vanity:
+            # La invitación propia se quita con DELETE /servers/{id}/vanity-invite (también limpia el servidor)
+            raise HTTPException(status_code=409, detail="Use DELETE /servers/{id}/vanity-invite to remove it.")
             
         invite.is_revoked = True
         add_outbox_event(

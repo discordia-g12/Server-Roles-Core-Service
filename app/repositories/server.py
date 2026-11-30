@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -13,6 +13,7 @@ from app.models.role import Role
 from app.models.role_assignment import RoleAssignment
 from app.models.server import Server
 from app.models.server_ban import ServerBan
+from app.models.server_invite import ServerInvite
 from app.models.server_member import ServerMember
 from app.models.server_member_event import ServerMemberEvent
 from app.repositories.outbox import add_outbox_event
@@ -129,6 +130,13 @@ class ServerRepository:
     ) -> Server:
         """Guarda el banner nuevo (o None para quitarlo)."""
         return await self.update_server(db, server, {"banner_url": banner_url}, updated_by=updated_by)
+
+    async def delete_vanity_invites(self, db: AsyncSession, server_id: uuid.UUID) -> None:
+        """Borra la invitación propia del servidor (sin confirmar: va con el cambio de quien llama)."""
+        await db.execute(delete(ServerInvite).where(ServerInvite.server_id == server_id, ServerInvite.is_vanity))
+
+    async def get_invite(self, db: AsyncSession, code: str) -> ServerInvite | None:
+        return await db.get(ServerInvite, code)
 
     async def get_member_user_ids(self, db: AsyncSession, server_id: uuid.UUID) -> list[str]:
         """Ids de todos los miembros (para avisarles por el inbox de Chat). Sin paginar: es interno."""

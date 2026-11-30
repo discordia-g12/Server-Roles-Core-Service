@@ -11,6 +11,8 @@ class ChannelAccessResponse(BaseModel):
     muted_until: str | None = None
     # MENTION_EVERYONE en el canal: sin esto, @everyone y las menciones de rol quedan como texto plano
     can_mention_everyone: bool = False
+    # Nivel de boost del servidor: Chat lo usa para el límite de adjuntos (25 MB desde el nivel 2)
+    boost_level: int = 0
     # Roles del servidor que se pueden mencionar (todos menos el por defecto, que es @everyone)
     mentionable_role_ids: list[str] = []
     # MANAGE_MESSAGES en el canal: autoriza a moderadores a borrar mensajes de otros
