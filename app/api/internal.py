@@ -13,6 +13,8 @@ from app.schemas.internal import (
     ChannelAccessResponse,
     ChannelViewersRequest,
     ChannelViewersResponse,
+    MessageCheckRequest,
+    MessageCheckResponse,
     RoleMemberIdsResponse,
     ServerActivityMetricsInternalResponse,
     ServerMemberIdsResponse,
@@ -20,6 +22,7 @@ from app.schemas.internal import (
     ServersCreatedMetricsResponse,
     VisibleChannelsResponse,
 )
+from app.services.banned_word import BannedWordService
 from app.services.channel_access import ChannelAccessService
 from app.services.role import RoleService
 from app.services.server import ServerService
@@ -140,3 +143,14 @@ async def server_activity_metrics(
 ):
     """Notification-Audit-Metrics: canales y nuevos miembros de un servidor en [from, to)."""
     return await ServerService(ServerRepository()).get_server_activity_metrics(db, server_id, from_, to)
+
+
+@router.post("/channels/{channel_id}/check-message", response_model=MessageCheckResponse, status_code=200)
+async def check_message(
+    channel_id: uuid.UUID,
+    body: MessageCheckRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Chat: antes de guardar un mensaje, si contiene palabras prohibidas del servidor. 404 canal inexistente;
+    403 servidor suspendido; 200 con `allowed` y, si es false, el `reason` para el autor."""
+    return await BannedWordService().check_message(db, channel_id, body.content)

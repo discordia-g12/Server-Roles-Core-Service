@@ -102,3 +102,15 @@ class ServerActivityMetricsInternalResponse(BaseModel):
     channel_ids: list[str] = Field(alias="channelIds")
     new_members: int = Field(alias="newMembers")
     daily_new_members: list[DailyCountResponse] = Field(alias="dailyNewMembers")
+
+
+class MessageCheckRequest(BaseModel):
+    # Texto del mensaje que el usuario quiere enviar
+    content: str
+
+
+class MessageCheckResponse(BaseModel):
+    # False si el mensaje contiene alguna palabra prohibida del servidor: Chat no lo guarda
+    allowed: bool
+    # Motivo para mostrarle al autor (null si allowed). No dice cuál palabra fue
+    reason: str | None = None
