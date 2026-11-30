@@ -1,7 +1,7 @@
 """add server_banned_words table
 
-Revision ID: c0d1e2f3a4b5
-Revises: b9c0d1e2f3a4
+Revision ID: d1e2f3a4b5c6
+Revises: c0d1e2f3a4b5
 Create Date: 2026-11-28 15:00:00.000000
 
 """
@@ -10,8 +10,8 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = 'c0d1e2f3a4b5'
-down_revision: Union[str, Sequence[str], None] = 'b9c0d1e2f3a4'
+revision: str = 'd1e2f3a4b5c6'
+down_revision: Union[str, Sequence[str], None] = 'c0d1e2f3a4b5'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
