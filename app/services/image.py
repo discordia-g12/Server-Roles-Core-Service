@@ -18,6 +18,9 @@ ICON_SIZE = (256, 256)
 # 16:9, el doble de lo que ocupa arriba de la lista de canales: se ve nítido en pantallas de alta densidad
 BANNER_SIZE = (960, 540)
 
+EMOJI_SIZE = (128, 128)
+EMOJI_FORMATS = {"PNG", "WEBP", "GIF"}
+
 
 def normalize_image(contents: bytes, output_size: tuple[int, int] = ICON_SIZE, allow_animated: bool = False) -> bytes:
     """Valida que sea una imagen JPEG/PNG/WebP de hasta 5 MB y la devuelve como WebP de `output_size`
@@ -86,3 +89,53 @@ def _normalize_animation(contents: bytes, output_size: tuple[int, int]) -> bytes
     except Exception:
         raise BadRequestError("The image could not be processed.") from None
     return output.getvalue()
+
+def normalize_emoji(contents: bytes) -> tuple[bytes, bool]:
+    """Valida un emoji personalizado (PNG, WebP o GIF de hasta 5 MB) y lo devuelve como WebP de 128x128 más si es
+    animado. A diferencia del ícono no se recorta, la imagen entra entera, centrada sobre fondo transparente.
+    Se valida el contenido real del archivo y se recodifica (descarta metadatos y cualquier cosa escondida)."""
+    if not contents:
+        raise BadRequestError("The file is empty.")
+    if len(contents) > MAX_FILE_SIZE:
+        raise BadRequestError("File too large. Limit 5MB.")
+
+    unsupported = "Unsupported format. Use PNG, WebP or GIF."
+    try:
+        with Image.open(io.BytesIO(contents)) as probe:
+            image_format = probe.format
+            width, height = probe.size
+            frames = getattr(probe, "n_frames", 1)
+            probe.verify()
+    except Exception:
+        raise BadRequestError(unsupported) from None
+
+    if image_format not in EMOJI_FORMATS:
+        raise BadRequestError(unsupported)
+    if width * height > MAX_PIXELS:
+        raise BadRequestError("Image too large. Limit 4096x4096 pixels.")
+    if frames > MAX_ANIMATION_FRAMES or width * height * frames > MAX_ANIMATION_PIXELS:
+        raise BadRequestError(f"Animation too large. Limit {MAX_ANIMATION_FRAMES} frames.")
+
+    def _fit(frame: Image.Image) -> Image.Image:
+        frame = ImageOps.contain(frame.convert("RGBA"), EMOJI_SIZE, Image.Resampling.LANCZOS)
+        canvas = Image.new("RGBA", EMOJI_SIZE, (0, 0, 0, 0))
+        canvas.paste(frame, ((EMOJI_SIZE[0] - frame.width) // 2, (EMOJI_SIZE[1] - frame.height) // 2))
+        return canvas
+
+    try:
+        with Image.open(io.BytesIO(contents)) as image:
+            output = io.BytesIO()
+            if frames > 1:
+                images, durations = [], []
+                for frame in ImageSequence.Iterator(image):
+                    durations.append(frame.info.get("duration", 100) or 100)
+                    images.append(_fit(frame))
+                images[0].save(
+                    output, format="WEBP", save_all=True, append_images=images[1:], duration=durations, loop=0,
+                    quality=80,
+                )
+                return output.getvalue(), True
+            _fit(ImageOps.exif_transpose(image)).save(output, format="WEBP", quality=85)
+            return output.getvalue(), False
+    except Exception:
+        raise BadRequestError("The image could not be processed.") from None
