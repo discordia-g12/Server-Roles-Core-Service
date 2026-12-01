@@ -1,3 +1,5 @@
+import uuid
+
 from pydantic import BaseModel, ConfigDict, Field
 
 MAX_VIEWER_CANDIDATES = 5000
@@ -11,6 +13,8 @@ class ChannelAccessResponse(BaseModel):
     muted_until: str | None = None
     # MENTION_EVERYONE en el canal: sin esto, @everyone y las menciones de rol quedan como texto plano
     can_mention_everyone: bool = False
+    # Nivel de boost del servidor: Chat lo usa para el límite de adjuntos (25 MB desde el nivel 2)
+    boost_level: int = 0
     # Roles del servidor que se pueden mencionar (todos menos el por defecto, que es @everyone)
     mentionable_role_ids: list[str] = []
     # MANAGE_MESSAGES en el canal: autoriza a moderadores a borrar mensajes de otros
@@ -100,3 +104,24 @@ class ServerActivityMetricsInternalResponse(BaseModel):
     channel_ids: list[str] = Field(alias="channelIds")
     new_members: int = Field(alias="newMembers")
     daily_new_members: list[DailyCountResponse] = Field(alias="dailyNewMembers")
+
+
+class MessageCheckRequest(BaseModel):
+    # Texto del mensaje que el usuario quiere enviar
+    content: str
+
+
+class MessageCheckResponse(BaseModel):
+    # False si el mensaje contiene alguna palabra prohibida del servidor: Chat no lo guarda
+    allowed: bool
+    # Motivo para mostrarle al autor (null si allowed). No dice cuál palabra fue
+    reason: str | None = None
+
+
+class ChannelEmojiResponse(BaseModel):
+    """Un emoji personalizado activo del servidor del canal, con lo que Chat guarda junto a la reacción."""
+
+    id: uuid.UUID
+    name: str
+    image_url: str
+    animated: bool

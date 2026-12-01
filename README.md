@@ -105,6 +105,8 @@ contrato completo lo genera FastAPI: `http://localhost:8080/docs` y `/openapi.js
 | Roles | `GET /servers/{id}/roles` (cualquier miembro: los usa la web para mostrar y mencionar roles); `POST /servers/{id}/roles`; `PATCH` (nombre y color), `PATCH .../permissions`, `PATCH .../default` y `DELETE` de `/roles/{role_id}`; `GET .../members`; `PUT` y `DELETE .../members/{user_id}` (asignar y quitar) |
 | Miembros | `GET /servers/{id}/members` (paginado); `DELETE /servers/{id}/members/{user_id}` (expulsar) |
 | Moderación | `POST`, `GET` y `DELETE /servers/{id}/bans`; `POST` y `DELETE /servers/{id}/mutes` |
+| Palabras prohibidas | `GET`, `POST /servers/{id}/banned-words` y `DELETE /servers/{id}/banned-words/{word_id}` (dueño, Administrador, Gestionar servidor o Gestionar mensajes). Se compara por palabra completa, sin mayúsculas ni tildes; máximo 500 por servidor; `409` si ya está |
+| Emojis personalizados | `GET /servers/{id}/emojis` (cualquier miembro; devuelve `emojis` y `limit`), `POST` (multipart `name` + `image`) y `DELETE /servers/{id}/emojis/{emoji_id}` (dueño, Administrador o Gestionar servidor). PNG, WebP o GIF de hasta 5 MB, se guarda como WebP de 128×128 (conserva la animación). Nombre de 2 a 32 letras, números o `_`, sin distinguir mayúsculas. `409` si el nombre ya existe o si no quedan lugares (este error trae el `type` `emoji-slots-full`). Eliminar es lógico: la imagen queda para los mensajes viejos |
 | Invitaciones | `POST /servers/{id}/invites`, `DELETE /servers/{id}/invites/{code}`, `GET /invites/{code}` (vista previa), `POST /invites/{code}/join` |
 | Transferir propiedad | `POST /servers/{id}/transfers`, `GET .../transfers/pending`, y aceptar, rechazar o cancelar |
 | Backoffice (**solo staff**, `X-User-Role: staff`; si no, `403 staff-only`) | `GET /admin/servers?q=&state=&page=&page_size=` (`state`: `all`, `active` o `suspended`) (listado: búsqueda por nombre parcial o id exacto, con id, miembros, creación y estado), `POST /admin/servers/{id}/suspension` (`{"reason": ...}`; `404` si no existe, `409` si ya estaba suspendido), `DELETE /admin/servers/{id}/suspension` (levantarla), `GET /admin/servers/suspended` ([ADR-002](docs/ADR-002-Suspension-de-Servidores.md)) |
@@ -129,6 +131,8 @@ Hoy no tienen autenticación: solo se llega a ellos por la red entre nodos.
 | `GET /internal/channels/{id}/can-connect?user_id=` | Voice, al unirse a una llamada | Si puede entrar y qué puede publicar (micrófono, cámara, pantalla) |
 | `GET /internal/channels/{id}/can-send?user_id=` | Versiones viejas de Chat | Deprecado: reemplazado por `access` |
 | `GET /internal/metrics/servers?from=&to=` | Notification-Audit-Metrics, para las métricas globales del backoffice (`GET /api/v1/admin/metrics`) | `{"from", "to", "serversCreated"}`: servidores con `created_at` en `[from, to)`. Ver abajo |
+| `POST /internal/channels/{id}/check-message` | Chat, antes de guardar un mensaje | Body `{"content": "..."}`. `{"allowed": bool, "reason": str \| null}`; si `allowed` es `false`, Chat no guarda el mensaje y le muestra `reason` al autor (no dice cuál palabra fue). `404` si el canal no existe; `403 server-suspended` |
+| `GET /internal/channels/{id}/emojis/{emoji_id}` | Chat, al reaccionar con un emoji personalizado | `200 {id, name, image_url, animated}` si el emoji está activo y es del servidor del canal; `404` si el canal no existe o el emoji no existe, fue eliminado o es de otro servidor; `403 server-suspended` |
 
 **Métrica de servidores creados** (`GET /internal/metrics/servers`). `from` y `to` son ISO 8601; con
 offset se pasan a UTC y sin zona se toman como UTC. El período es `[from, to)`: un servidor creado justo en
@@ -163,7 +167,9 @@ Exchange `server.events` (topic). La routing key es el tipo de evento:
   `member.role_assigned`, `member.role_removed`, `member.left`, `member.kicked`, `member.banned`,
   `member.unbanned`, `member.muted` y `member.unmuted`;
 - servidor: `server.suspended` (con `server_id`, `voice_channel_ids`, `reason`, `suspended_by`, `suspended_at`) y
-  `server.unsuspended`.
+  `server.unsuspended`;
+- palabras prohibidas: `server.banned_words_updated` (`{ server_id, updated_by }`, al agregar o quitar una palabra).
+- emojis personalizados: `server.emojis_updated` (`{ server_id, updated_by }`, al cargar o eliminar un emoji).
 
 Chat-Engine consume `member.*` (cierra sesiones, habilita o bloquea el envío, y con `member.joined` publica
 "se unió …" en el canal de bienvenida), `server.updated` (avisa a los
@@ -205,6 +211,8 @@ parciales. La URL no está en `alembic.ini`: `alembic/env.py` la arma desde `app
 | `channels` | Canal de texto o voz, opcionalmente dentro de una categoría, con `position` |
 | `server_members` | Membresía de un usuario en un servidor |
 | `server_bans` / `server_mutes` | Baneos y silencios por servidor (el silencio puede vencer: `expires_at`) |
+| `server_banned_words` | Palabras prohibidas de un servidor (`word` como la escribió el moderador, `normalized_word` para comparar y evitar duplicados) |
+| `server_emojis` | Emojis personalizados de un servidor (`name` como se escribió, `normalized_name` para comparar, `image_url`, `animated`, `deleted_at` para el borrado lógico; el nombre es único solo entre los activos) |
 | `roles` | Rol de un servidor, con `permissions_bitmask`, color y si es el rol por defecto |
 | `role_assignments` | Qué roles tiene cada miembro |
 | `permissions` | Catálogo de los bits del bitmask (referencia, no se consulta en runtime) |

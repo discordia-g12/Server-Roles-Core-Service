@@ -22,6 +22,7 @@ from app.core.permissions import Permission
 from app.main import app
 from app.models.outbox_event import OutboxEvent
 from tests import db_utils
+from tests.boost_utils import set_boost_level
 from tests.test_server_bans import add_member, add_member_with_role, create_role, headers_for
 
 client = TestClient(app)
@@ -33,9 +34,11 @@ def _png(size: tuple[int, int] = (1600, 400), color: str = "blue") -> bytes:
     return buffer.getvalue()
 
 
-def _create_server(owner_id: str, name: str = "Settings Server") -> dict:
+def _create_server(owner_id: str, name: str = "Settings Server", boost_level: int = 2) -> dict:
+    """Por defecto con nivel 2 de boost: el banner es beneficio de ese nivel (sin él: test_server_boost_benefits)."""
     response = client.post("/api/v1/servers", data={"name": name}, headers=headers_for(owner_id))
     assert response.status_code == 201, response.json()
+    set_boost_level(response.json()["id"], boost_level)
     return response.json()
 
 

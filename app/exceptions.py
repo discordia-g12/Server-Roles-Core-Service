@@ -130,6 +130,8 @@ __all__ = [
     "PROBLEM_TYPE_BASE",
     "ServerSuspendedError",
     "StaffOnlyError",
+    "BoostLevelRequiredError",
+    "VanityCodeTakenError",
 ]
 
 
@@ -149,4 +151,33 @@ class ServerSuspendedError(ForbiddenError):
     type = f"{PROBLEM_TYPE_BASE}/server-suspended"
 
     def __init__(self, detail: str = "This server has been suspended by the platform."):
+        super().__init__(detail)
+
+
+class BoostLevelRequiredError(ForbiddenError):
+    """The feature is a server boost benefit (Payments ADR-001 §2.10) and the server does not have the level yet.
+    Clients read `type` to show "this needs level N" instead of a generic permission error."""
+
+    type = f"{PROBLEM_TYPE_BASE}/boost-level-required"
+
+    def __init__(self, required_level: int, feature: str):
+        super().__init__(f"{feature} requires server boost level {required_level}.")
+        self.required_level = required_level
+
+
+class EmojiSlotsFullError(ConflictError):
+    """The server has no free emoji slots for its boost level. Clients read `type` to tell it apart from a
+    duplicated name (both are 409)."""
+
+    type = f"{PROBLEM_TYPE_BASE}/emoji-slots-full"
+
+    def __init__(self, slots: int):
+        super().__init__(f"The server has no free emoji slots (limit: {slots}). Delete one or boost the server.")
+        self.slots = slots
+
+
+class VanityCodeTakenError(ConflictError):
+    """Another server (or a regular invite) already uses that invite code."""
+
+    def __init__(self, detail: str = "That invite code is already taken."):
         super().__init__(detail)
