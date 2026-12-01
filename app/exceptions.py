@@ -165,6 +165,17 @@ class BoostLevelRequiredError(ForbiddenError):
         self.required_level = required_level
 
 
+class EmojiSlotsFullError(ConflictError):
+    """The server has no free emoji slots for its boost level. Clients read `type` to tell it apart from a
+    duplicated name (both are 409)."""
+
+    type = f"{PROBLEM_TYPE_BASE}/emoji-slots-full"
+
+    def __init__(self, slots: int):
+        super().__init__(f"The server has no free emoji slots (limit: {slots}). Delete one or boost the server.")
+        self.slots = slots
+
+
 class VanityCodeTakenError(ConflictError):
     """Another server (or a regular invite) already uses that invite code."""
 
