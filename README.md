@@ -132,6 +132,7 @@ Hoy no tienen autenticación: solo se llega a ellos por la red entre nodos.
 | `GET /internal/channels/{id}/can-send?user_id=` | Versiones viejas de Chat | Deprecado: reemplazado por `access` |
 | `GET /internal/metrics/servers?from=&to=` | Notification-Audit-Metrics, para las métricas globales del backoffice (`GET /api/v1/admin/metrics`) | `{"from", "to", "serversCreated"}`: servidores con `created_at` en `[from, to)`. Ver abajo |
 | `POST /internal/channels/{id}/check-message` | Chat, antes de guardar un mensaje | Body `{"content": "..."}`. `{"allowed": bool, "reason": str \| null}`; si `allowed` es `false`, Chat no guarda el mensaje y le muestra `reason` al autor (no dice cuál palabra fue). `404` si el canal no existe; `403 server-suspended` |
+| `GET /internal/channels/{id}/emojis/{emoji_id}` | Chat, al reaccionar con un emoji personalizado | `200 {id, name, image_url, animated}` si el emoji está activo y es del servidor del canal; `404` si el canal no existe o el emoji no existe, fue eliminado o es de otro servidor; `403 server-suspended` |
 
 **Métrica de servidores creados** (`GET /internal/metrics/servers`). `from` y `to` son ISO 8601; con
 offset se pasan a UTC y sin zona se toman como UTC. El período es `[from, to)`: un servidor creado justo en

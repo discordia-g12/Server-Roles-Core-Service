@@ -1,3 +1,5 @@
+import uuid
+
 from pydantic import BaseModel, ConfigDict, Field
 
 MAX_VIEWER_CANDIDATES = 5000
@@ -114,3 +116,12 @@ class MessageCheckResponse(BaseModel):
     allowed: bool
     # Motivo para mostrarle al autor (null si allowed). No dice cuál palabra fue
     reason: str | None = None
+
+
+class ChannelEmojiResponse(BaseModel):
+    """Un emoji personalizado activo del servidor del canal, con lo que Chat guarda junto a la reacción."""
+
+    id: uuid.UUID
+    name: str
+    image_url: str
+    animated: bool

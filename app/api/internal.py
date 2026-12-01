@@ -11,6 +11,7 @@ from app.schemas.internal import (
     CanConnectResponse,
     CanSendResponse,
     ChannelAccessResponse,
+    ChannelEmojiResponse,
     ChannelViewersRequest,
     ChannelViewersResponse,
     MessageCheckRequest,
@@ -26,6 +27,7 @@ from app.services.banned_word import BannedWordService
 from app.services.channel_access import ChannelAccessService
 from app.services.role import RoleService
 from app.services.server import ServerService
+from app.services.server_emoji import ServerEmojiService
 
 # Endpoints que consultan Chat, Voice y Notification-Audit-Metrics (nodo realtime) por el puerto 8002.
 # No pasan por Kong.
@@ -143,6 +145,18 @@ async def server_activity_metrics(
 ):
     """Notification-Audit-Metrics: canales y nuevos miembros de un servidor en [from, to)."""
     return await ServerService(ServerRepository()).get_server_activity_metrics(db, server_id, from_, to)
+
+
+@router.get("/channels/{channel_id}/emojis/{emoji_id}", response_model=ChannelEmojiResponse, status_code=200)
+async def channel_emoji(
+    channel_id: uuid.UUID,
+    emoji_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """Chat, al reaccionar con un emoji personalizado: si es un emoji activo del servidor del canal. 404 canal o
+    emoji inexistente (también uno eliminado o de otro servidor); 403 servidor suspendido; 200 con `name`,
+    `image_url` y `animated`."""
+    return await ServerEmojiService().get_channel_emoji(db, channel_id, emoji_id)
 
 
 @router.post("/channels/{channel_id}/check-message", response_model=MessageCheckResponse, status_code=200)
