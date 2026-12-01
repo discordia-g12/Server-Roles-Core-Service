@@ -8,13 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.emojis import clean_emoji_name, emoji_slots, normalize_emoji_name
 from app.core.permissions import Permission
 from app.exceptions import (
+    ChannelNotFoundError,
     ConflictError,
     EmojiSlotsFullError,
     ForbiddenError,
     NotFoundError,
     ServerNotFoundError,
+    ServerSuspendedError,
     UnprocessableEntityError,
 )
+from app.repositories.channel_access import ChannelAccessRepository
 from app.repositories.server import ServerRepository
 from app.repositories.server_emoji import ServerEmojiRepository
 from app.services import storage
@@ -29,6 +32,7 @@ class ServerEmojiService:
     def __init__(self, repo: ServerEmojiRepository | None = None):
         self.repo = repo or ServerEmojiRepository()
         self.server_repo = ServerRepository()
+        self.access_repo = ChannelAccessRepository()
 
     async def _get_server(self, db: AsyncSession, server_id: uuid.UUID):
         server = await self.server_repo.get_server_by_id(db, server_id)
@@ -91,3 +95,16 @@ class ServerEmojiService:
             raise NotFoundError("Emoji not found.")
         # Solo se marca como eliminado, la imagen queda para que los mensajes viejos que lo usan sigan viendose
         await self.repo.soft_delete(db, emoji, deleted_by=user_id)
+
+    async def get_channel_emoji(self, db: AsyncSession, channel_id: uuid.UUID, emoji_id: uuid.UUID):
+        """Chat, al reaccionar con un emoji personalizado: el emoji tiene que ser de este servidor y estar activo.
+        Uno eliminado o de otro servidor no existe para esto (404): ya no se puede usar en reacciones nuevas."""
+        channel = await self.access_repo.get_channel(db, channel_id)
+        if not channel:
+            raise ChannelNotFoundError()
+        if await self.access_repo.is_server_suspended(db, channel.server_id):
+            raise ServerSuspendedError()
+        emoji = await self.repo.get_active_by_id(db, channel.server_id, emoji_id)
+        if not emoji:
+            raise NotFoundError("Emoji not found.")
+        return emoji
