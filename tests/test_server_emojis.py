@@ -60,6 +60,12 @@ def _events(server_id: str) -> list[OutboxEvent]:
     return asyncio.run(_query())
 
 
+@pytest.fixture(autouse=True)
+def fixed_base(monkeypatch):
+    """Los tests no dependen de la base de lugares, que todavía puede cambiar: parten de una base fija."""
+    monkeypatch.setattr(emoji_rules, "EMOJI_BASE_SLOTS", 5)
+
+
 @pytest.fixture
 def small_base(monkeypatch):
     """Base de 2 lugares y +3 con boost, para llenar el cupo sin subir decenas de imágenes."""
@@ -72,6 +78,22 @@ def test_slots_depend_on_boost_level():
     assert emoji_rules.emoji_slots(0) == base
     assert emoji_rules.emoji_slots(1) == base + extra
     assert emoji_rules.emoji_slots(3) == base + extra
+
+
+def test_base_zero_means_the_slots_only_come_from_boost(fake_storage, monkeypatch):
+    monkeypatch.setattr(emoji_rules, "EMOJI_BASE_SLOTS", 0)
+    owner = str(uuid.uuid4())
+    server_id = _server(owner)
+    assert _list(server_id, owner).json()["limit"] == 0
+
+    full = _post(server_id, owner, name="uno")
+    assert full.status_code == 409
+    assert full.json()["type"] == SLOTS_FULL_TYPE
+    assert fake_storage["uploaded"] == []
+
+    set_boost_level(server_id, 1)
+    assert _list(server_id, owner).json()["limit"] == emoji_rules.EMOJI_BOOST_SLOTS
+    assert _post(server_id, owner, name="uno").status_code == 201
 
 
 def test_owner_uploads_emoji_and_it_is_listed(fake_storage):
