@@ -111,13 +111,6 @@ class MessageCheckRequest(BaseModel):
     content: str
 
 
-class MessageCheckResponse(BaseModel):
-    # False si el mensaje contiene alguna palabra prohibida del servidor: Chat no lo guarda
-    allowed: bool
-    # Motivo para mostrarle al autor (null si allowed). No dice cuál palabra fue
-    reason: str | None = None
-
-
 class ChannelEmojiResponse(BaseModel):
     """Un emoji personalizado activo del servidor del canal, con lo que Chat guarda junto a la reacción."""
 
@@ -125,3 +118,13 @@ class ChannelEmojiResponse(BaseModel):
     name: str
     image_url: str
     animated: bool
+
+
+class MessageCheckResponse(BaseModel):
+    # False si el mensaje contiene alguna palabra prohibida del servidor: Chat no lo guarda
+    allowed: bool
+    # Motivo para mostrarle al autor (null si allowed). No dice cuál palabra fue
+    reason: str | None = None
+    # Emojis personalizados del servidor que el texto usa (`<:nombre:id>`), con lo que Chat guarda en el mensaje.
+    # Vacío si no usa ninguno
+    emojis: list[ChannelEmojiResponse] = Field(default_factory=list)
