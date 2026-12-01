@@ -4,7 +4,7 @@ import re
 
 # PENDIENTE DE DEFINIR por el equipo: la CONSIGNA no dice cuántos emojis tiene un servidor sin boost, solo que el
 # nivel 1 de boost da "+20 slots". Valor provisorio:
-EMOJI_BASE_SLOTS = 50
+EMOJI_BASE_SLOTS = 0
 EMOJI_BOOST_SLOTS = 20  # nivel 1 de boost (5 boosts), los niveles 2 y 3 no dan emojis extra en la consigna
 EMOJI_BOOST_LEVEL = 1
 
