@@ -65,14 +65,14 @@ def test_returns_the_server_emojis_used_by_the_message():
     }
 
 
-def test_the_emoji_is_identified_by_id_not_by_the_name_in_the_token():
+def test_the_token_must_carry_the_emoji_name():
     owner, server_id, channel_id = _setup()
     pelota = _post(server_id, owner, "pelota").json()
 
+    assert _check(channel_id, f"<:PELOTA:{pelota['id']}>").json()["allowed"] is True
     body = _check(channel_id, f"<:otro_nombre:{pelota['id']}>").json()
 
-    assert body["allowed"] is True
-    assert body["emojis"][0]["name"] == "pelota"
+    assert body == {"allowed": False, "reason": EMOJI_UNAVAILABLE_REASON, "emojis": []}
 
 
 def test_rejects_a_deleted_emoji():
@@ -94,13 +94,22 @@ def test_rejects_an_emoji_of_another_server_and_an_unknown_one():
     assert _check(channel_id, f"<:fantasma:{uuid.uuid4()}>").json()["reason"] == EMOJI_UNAVAILABLE_REASON
 
 
-def test_banned_words_are_still_checked_first_and_also_inside_the_token_name():
+def test_an_emoji_named_like_a_banned_word_can_still_be_used():
     owner, server_id, channel_id = _setup()
-    pelota = _post(server_id, owner, "pelota").json()
-    assert add_word(server_id, owner, "mala").status_code in (200, 201)
+    palabra = _post(server_id, owner, "palabra").json()
+    assert add_word(server_id, owner, "palabra").status_code in (200, 201)
 
-    plain = _check(channel_id, f"mala <:pelota:{pelota['id']}>").json()
-    in_name = _check(channel_id, f"<:mala:{pelota['id']}>").json()
+    body = _check(channel_id, f"mirá <:palabra:{palabra['id']}> {'<:palabra:' + palabra['id'] + '>'}").json()
+
+    assert body["allowed"] is True
+    assert [e["name"] for e in body["emojis"]] == ["palabra"]
+
+
+def test_banned_words_in_the_text_are_still_blocked_even_next_to_an_emoji():
+    owner, server_id, channel_id = _setup()
+    palabra = _post(server_id, owner, "palabra").json()
+    assert add_word(server_id, owner, "palabra").status_code in (200, 201)
+
+    plain = _check(channel_id, f"una palabra <:palabra:{palabra['id']}>").json()
 
     assert plain == {"allowed": False, "reason": BLOCKED_REASON, "emojis": []}
-    assert in_name["allowed"] is False and in_name["reason"] == BLOCKED_REASON

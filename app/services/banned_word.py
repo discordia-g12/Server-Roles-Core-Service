@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.banned_words import find_banned_words, normalize
-from app.core.emojis import extract_emoji_ids
+from app.core.emojis import extract_emoji_tokens, normalize_emoji_name, strip_emoji_tokens
 from app.core.permissions import Permission
 from app.exceptions import (
     BadRequestError,
@@ -77,25 +77,36 @@ class BannedWordService:
         await self.repo.remove_word(db, entry, removed_by=user_id)
 
     async def check_message(self, db: AsyncSession, channel_id: uuid.UUID, content: str) -> MessageCheckResponse:
-        """Chat, antes de guardar un mensaje: ¿contiene alguna palabra prohibida del servidor del canal? ¿Y los
-        emojis personalizados que usa (`<:nombre:id>`) están activos y son de este servidor? Si es así, los devuelve
-        para que Chat los guarde en el mensaje."""
+        """Chat, antes de guardar un mensaje: ¿los emojis personalizados que usa (`<:nombre:id>`) están activos, son de
+        este servidor y el nombre del token es el del emoji? Si es así, los devuelve para que Chat los guarde en el
+        mensaje. ¿Y el texto contiene alguna palabra prohibida del servidor? Eso se mira sin los tokens: el nombre de
+        un emoji lo puso quien lo subió, no quien escribe, y no tiene por qué impedir usarlo."""
         channel = await self.access_repo.get_channel(db, channel_id)
         if not channel:
             raise ChannelNotFoundError()
         if await self.access_repo.is_server_suspended(db, channel.server_id):
             raise ServerSuspendedError()
 
+        # Cada token tiene que ser de un emoji activo de este servidor y llevar su nombre: así nadie esconde otra
+        # palabra en el token, que no se revisa como texto
+        found = {}
+        emojis = []
+        for token_name, emoji_id in extract_emoji_tokens(content):
+            if emoji_id not in found:
+                emoji = await self.emoji_repo.get_active_by_id(db, channel.server_id, emoji_id)
+                if not emoji:
+                    return MessageCheckResponse(allowed=False, reason=EMOJI_UNAVAILABLE_REASON)
+                found[emoji_id] = emoji
+                emojis.append(
+                    ChannelEmojiResponse(
+                        id=emoji.id, name=emoji.name, image_url=emoji.image_url, animated=emoji.animated
+                    )
+                )
+            if normalize_emoji_name(token_name) != found[emoji_id].normalized_name:
+                return MessageCheckResponse(allowed=False, reason=EMOJI_UNAVAILABLE_REASON)
+
         words = await self.repo.get_normalized_words(db, channel.server_id)
-        if find_banned_words(content, words):
+        if find_banned_words(strip_emoji_tokens(content), words):
             return MessageCheckResponse(allowed=False, reason=BLOCKED_REASON)
 
-        emojis = []
-        for emoji_id in extract_emoji_ids(content):
-            emoji = await self.emoji_repo.get_active_by_id(db, channel.server_id, emoji_id)
-            if not emoji:
-                return MessageCheckResponse(allowed=False, reason=EMOJI_UNAVAILABLE_REASON)
-            emojis.append(
-                ChannelEmojiResponse(id=emoji.id, name=emoji.name, image_url=emoji.image_url, animated=emoji.animated)
-            )
         return MessageCheckResponse(allowed=True, emojis=emojis)

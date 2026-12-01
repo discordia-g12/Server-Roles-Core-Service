@@ -33,12 +33,22 @@ def normalize_emoji_name(name: str) -> str:
 
 # Un emoji personalizado dentro del texto de un mensaje: `<:nombre:id>`, o `<a:nombre:id>` si es animado
 EMOJI_TOKEN_PATTERN = re.compile(
-    rf"<a?:[A-Za-z0-9_]{{{EMOJI_NAME_MIN_LENGTH},{EMOJI_NAME_MAX_LENGTH}}}:"
+    rf"<a?:([A-Za-z0-9_]{{{EMOJI_NAME_MIN_LENGTH},{EMOJI_NAME_MAX_LENGTH}}}):"
     r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>"
 )
 
 
+def extract_emoji_tokens(content: str) -> list[tuple[str, uuid.UUID]]:
+    """Los emojis personalizados del texto como (nombre, id), uno por cada aparición y en orden."""
+    return [(name, uuid.UUID(emoji_id)) for name, emoji_id in EMOJI_TOKEN_PATTERN.findall(content)]
+
+
 def extract_emoji_ids(content: str) -> list[uuid.UUID]:
-    """Los ids de los emojis personalizados que menciona el texto, sin repetir y en orden de aparición. El nombre
-    y la `a` del token no cuentan: el emoji se identifica solo por su id."""
-    return list(dict.fromkeys(uuid.UUID(match) for match in EMOJI_TOKEN_PATTERN.findall(content)))
+    """Los ids de los emojis personalizados que menciona el texto, sin repetir y en orden de aparición."""
+    return list(dict.fromkeys(emoji_id for _, emoji_id in extract_emoji_tokens(content)))
+
+
+def strip_emoji_tokens(content: str) -> str:
+    """El texto sin los tokens de emojis personalizados (cada uno queda como un espacio): lo que escribió la
+    persona, sin el nombre del emoji, que lo eligió quien lo subió al servidor."""
+    return EMOJI_TOKEN_PATTERN.sub(" ", content)
