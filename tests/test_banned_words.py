@@ -195,7 +195,7 @@ def test_message_without_banned_word_is_allowed():
 
     response = check(channel_id, "Todo bien por acá")
     assert response.status_code == 200
-    assert response.json() == {"allowed": True, "reason": None}
+    assert response.json() == {"allowed": True, "reason": None, "emojis": []}
 
 
 def test_matches_whole_words_only_and_ignores_accents():

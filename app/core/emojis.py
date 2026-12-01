@@ -1,6 +1,7 @@
 """Reglas de los emojis personalizados de un servidor."""
 
 import re
+import uuid
 
 # PENDIENTE DE DEFINIR por el equipo: la CONSIGNA no dice cuántos emojis tiene un servidor sin boost, solo que el
 # nivel 1 de boost da "+20 slots". Valor provisorio:
@@ -28,3 +29,16 @@ def clean_emoji_name(name: str | None) -> str | None:
 def normalize_emoji_name(name: str) -> str:
     """Para comparar: `Pelota` y `pelota` son el mismo emoji."""
     return name.lower()
+
+
+# Un emoji personalizado dentro del texto de un mensaje: `<:nombre:id>`, o `<a:nombre:id>` si es animado
+EMOJI_TOKEN_PATTERN = re.compile(
+    rf"<a?:[A-Za-z0-9_]{{{EMOJI_NAME_MIN_LENGTH},{EMOJI_NAME_MAX_LENGTH}}}:"
+    r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>"
+)
+
+
+def extract_emoji_ids(content: str) -> list[uuid.UUID]:
+    """Los ids de los emojis personalizados que menciona el texto, sin repetir y en orden de aparición. El nombre
+    y la `a` del token no cuentan: el emoji se identifica solo por su id."""
+    return list(dict.fromkeys(uuid.UUID(match) for match in EMOJI_TOKEN_PATTERN.findall(content)))

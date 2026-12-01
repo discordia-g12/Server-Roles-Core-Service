@@ -165,6 +165,7 @@ async def check_message(
     body: MessageCheckRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Chat: antes de guardar un mensaje, si contiene palabras prohibidas del servidor. 404 canal inexistente;
-    403 servidor suspendido; 200 con `allowed` y, si es false, el `reason` para el autor."""
+    """Chat: antes de guardar un mensaje, si contiene palabras prohibidas del servidor o un emoji personalizado
+    (`<:nombre:id>`) que no está activo en este servidor. 404 canal inexistente; 403 servidor suspendido; 200 con
+    `allowed` y, si es false, el `reason` para el autor; si es true, `emojis` con los que usa el texto."""
     return await BannedWordService().check_message(db, channel_id, body.content)
