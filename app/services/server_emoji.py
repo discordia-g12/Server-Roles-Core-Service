@@ -23,7 +23,10 @@ from app.repositories.server_emoji import ServerEmojiRepository
 from app.services import storage
 from app.services.image import normalize_emoji
 
-EMOJIS_PREFIX = "server-emojis"
+# Dentro de server-icons/: es el único prefijo del bucket en el que el usuario IAM de Server-Roles puede escribir y
+# que se lee sin firma desde las páginas de Discordia (infra/terraform/locals.tf, media_writers y
+# media_public_prefixes). Un prefijo propio da AccessDenied al subir y 403 al mostrar.
+EMOJIS_PREFIX = "server-icons/emojis"
 MANAGE_EMOJIS_BITS = Permission.ADMINISTRATOR.value | Permission.MANAGE_SERVER.value
 NAME_TAKEN = "There is already an emoji with that name in this server."
 
