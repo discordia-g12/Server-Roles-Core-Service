@@ -1,9 +1,11 @@
 """
-Consumidor de payments.events (ADR-001 de Payments §2.10): aplica el nivel de boost de cada servidor.
+Consumidor de payments.events: aplica el nivel de boost de cada servidor (ADR-008 de Payments) y hasta cuándo
+tiene Premium cada usuario (ADR-011 de Payments).
 
-- Cola propia y durable (`server_roles_payments_events`), atada a `server.boost_level_changed`.
+- Cola propia y durable (`server_roles_payments_events`), atada a `server.boost_level_changed`,
+  `premium.activated` y `premium.renewed`. Cada routing key tiene su handler.
 - Cada mensaje se procesa en su transacción y se confirma (ack) después del commit. Si el proceso se corta antes,
-  RabbitMQ lo vuelve a entregar: apply_boost_level es idempotente (ignora lo repetido y lo viejo).
+  RabbitMQ lo vuelve a entregar: los dos handlers son idempotentes (ignoran lo repetido y lo viejo).
 - Un mensaje que no se puede procesar (mal formado, o falla la base) va a la DLQ `server_roles_payments_events.dlq`
   en vez de reintentarse para siempre y trabar la cola. Se puede revisar y volver a mandar desde el panel de
   RabbitMQ.
@@ -25,30 +27,48 @@ from aio_pika.abc import AbstractIncomingMessage
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.services.boost_level import apply_boost_level, parse_boost_level_changed
+from app.services.premium import PREMIUM_ROUTING_KEYS, apply_premium, parse_premium_event
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("payments_events")
 
-ROUTING_KEY = "server.boost_level_changed"
+BOOST_ROUTING_KEY = "server.boost_level_changed"
+ROUTING_KEYS = (BOOST_ROUTING_KEY, *PREMIUM_ROUTING_KEYS)
 HEARTBEAT = Path("/tmp/payments-events-heartbeat")  # nosec B108 # archivo de liveness dentro del contenedor
 HEARTBEAT_INTERVAL_SECONDS = 10
 RECONNECT_DELAY_SECONDS = 5
 
 
+async def _boost_level(db, payload: dict, message_id: str | None) -> None:
+    change = parse_boost_level_changed(payload)
+    changed = await apply_boost_level(db, change)
+    logger.info(
+        "Nivel de boost de %s: %s (%s, message_id=%s)",
+        change.server_id,
+        change.level,
+        "aplicado" if changed else "sin cambios",
+        message_id,
+    )
+
+
+async def _premium(db, payload: dict, message_id: str | None) -> None:
+    period = parse_premium_event(payload)
+    await apply_premium(db, period)
+    logger.info("Premium de %s hasta %s (message_id=%s)", period.user_id, period.premium_until, message_id)
+
+
+HANDLERS = {BOOST_ROUTING_KEY: _boost_level, **dict.fromkeys(PREMIUM_ROUTING_KEYS, _premium)}
+
+
 async def handle_message(message: AbstractIncomingMessage, sessions=AsyncSessionLocal) -> None:
     """Procesa un mensaje. Si lanza, `message.process` lo rechaza sin reencolar (va a la DLQ)."""
     async with message.process(requeue=False):
+        handler = HANDLERS.get(message.routing_key)
+        if handler is None:
+            raise ValueError(f"Routing key sin handler: {message.routing_key}")
         payload = json.loads(message.body)
-        change = parse_boost_level_changed(payload)
         async with sessions() as db:
-            changed = await apply_boost_level(db, change)
-        logger.info(
-            "Nivel de boost de %s: %s (%s, message_id=%s)",
-            change.server_id,
-            change.level,
-            "aplicado" if changed else "sin cambios",
-            message.message_id,
-        )
+            await handler(db, payload, message.message_id)
 
 
 async def _declare(channel: aio_pika.abc.AbstractChannel) -> aio_pika.abc.AbstractQueue:
@@ -62,7 +82,8 @@ async def _declare(channel: aio_pika.abc.AbstractChannel) -> aio_pika.abc.Abstra
         # Un mensaje rechazado va a la DLQ por el exchange por defecto
         arguments={"x-dead-letter-exchange": "", "x-dead-letter-routing-key": dlq_name},
     )
-    await queue.bind(exchange, routing_key=ROUTING_KEY)
+    for routing_key in ROUTING_KEYS:
+        await queue.bind(exchange, routing_key=routing_key)
     return queue
 
 
@@ -80,7 +101,7 @@ async def run(stop: asyncio.Event) -> None:
             await channel.set_qos(prefetch_count=10)
             queue = await _declare(channel)
             await queue.consume(handle_message)
-            logger.info("Escuchando %s en la cola %s", ROUTING_KEY, settings.payments_queue)
+            logger.info("Escuchando %s en la cola %s", ", ".join(ROUTING_KEYS), settings.payments_queue)
             while not stop.is_set():
                 if not connection.is_closed:
                     HEARTBEAT.touch()

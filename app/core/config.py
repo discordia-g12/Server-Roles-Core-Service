@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     rabbitmq_user: str = "admin"
     rabbitmq_password: str = "admin"
     rabbitmq_exchange: str = "server.events"
-    # Eventos de Payments que consume este servicio (nivel de boost, ADR-001 de Payments §2.10)
+    # Eventos de Payments que consume este servicio (nivel de boost y Premium, ADR-008 y ADR-011 de Payments)
     payments_exchange: str = "payments.events"
     payments_queue: str = "server_roles_payments_events"
 

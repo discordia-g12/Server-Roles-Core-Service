@@ -1,5 +1,5 @@
 """
-Beneficios de los niveles de boost que aplica Server-Roles (ADR-001 de Payments §2.10):
+Beneficios de los niveles de boost que aplica Server-Roles (ADR-008 de Payments):
 
 - Nivel 1: ícono animado (GIF o WebP animado se guarda como WebP animado).
 - Nivel 2: banner del servidor.

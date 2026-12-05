@@ -21,10 +21,12 @@ from app.schemas.internal import (
     ServerMemberIdsResponse,
     ServerPermissionsResponse,
     ServersCreatedMetricsResponse,
+    UserPremiumResponse,
     VisibleChannelsResponse,
 )
 from app.services.banned_word import BannedWordService
-from app.services.channel_access import ChannelAccessService
+from app.services.channel_access import ChannelAccessService, to_utc_iso
+from app.services.premium import premium_until
 from app.services.role import RoleService
 from app.services.server import ServerService
 from app.services.server_emoji import ServerEmojiService
@@ -41,7 +43,8 @@ async def channel_access(
     db: AsyncSession = Depends(get_db),
 ):
     """Chat: abrir el WebSocket y leer el historial. 404 canal inexistente; 403 no miembro, baneado o sin
-    VIEW_CHANNELS; 200 con `can_send`, `muted_until`, `can_mention_everyone` y `mentionable_role_ids`."""
+    VIEW_CHANNELS; 200 con `can_send`, `muted_until`, `can_mention_everyone`, `mentionable_role_ids`,
+    `boost_level` y `premium` (del usuario)."""
     return await ChannelAccessService().get_text_channel_access(db, channel_id, user_id)
 
 
@@ -151,12 +154,14 @@ async def server_activity_metrics(
 async def channel_emoji(
     channel_id: uuid.UUID,
     emoji_id: uuid.UUID,
+    user_id: str | None = Query(default=None, max_length=255),
     db: AsyncSession = Depends(get_db),
 ):
-    """Chat, al reaccionar con un emoji personalizado: si es un emoji activo del servidor del canal. 404 canal o
-    emoji inexistente (también uno eliminado o de otro servidor); 403 servidor suspendido; 200 con `name`,
-    `image_url` y `animated`."""
-    return await ServerEmojiService().get_channel_emoji(db, channel_id, emoji_id)
+    """Chat, al reaccionar con un emoji personalizado: si `user_id` lo puede usar en este canal (del servidor del
+    canal; con Premium también animados y de otros servidores suyos). 404 canal o emoji inexistente (también uno
+    eliminado o de un servidor ajeno); 403 servidor suspendido o `premium-required`; 200 con `name`, `image_url`
+    y `animated`. Sin `user_id` (un Chat anterior), solo los del servidor del canal, animados o no."""
+    return await ServerEmojiService().get_channel_emoji(db, channel_id, emoji_id, user_id)
 
 
 @router.post("/channels/{channel_id}/check-message", response_model=MessageCheckResponse, status_code=200)
@@ -166,6 +171,17 @@ async def check_message(
     db: AsyncSession = Depends(get_db),
 ):
     """Chat: antes de guardar un mensaje, si contiene palabras prohibidas del servidor o un emoji personalizado
-    (`<:nombre:id>`) que no está activo en este servidor. 404 canal inexistente; 403 servidor suspendido; 200 con
-    `allowed` y, si es false, el `reason` para el autor; si es true, `emojis` con los que usa el texto."""
-    return await BannedWordService().check_message(db, channel_id, body.content)
+    (`<:nombre:id>`) que el autor (`user_id`) no puede usar: ajeno, o de otro servidor suyo o animado sin
+    Premium. 404 canal inexistente; 403 servidor suspendido; 200 con `allowed` y, si es false, el `reason` para el
+    autor; si es true, `emojis` con los que usa el texto."""
+    return await BannedWordService().check_message(db, channel_id, body.content, body.user_id)
+
+
+@router.get("/users/{user_id}/premium", response_model=UserPremiumResponse, status_code=200)
+async def user_premium(user_id: str, db: AsyncSession = Depends(get_db)):
+    """Chat: si el usuario tiene Premium, para el límite de adjuntos en mensajes directos (no hay canal de
+    servidor que consultar). 200 siempre; `premium_until` null si no tiene."""
+    until = await premium_until(db, user_id)
+    return UserPremiumResponse(
+        user_id=user_id, premium=until is not None, premium_until=to_utc_iso(until) if until else None
+    )
