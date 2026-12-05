@@ -2,7 +2,7 @@
 
 Servidores, canales, categorías, miembros, roles, permisos, invitaciones y moderación de Discordia. Calcula los
 permisos efectivos de cada usuario y se los responde a los demás servicios. Cómo encaja con el resto:
-[arquitectura del sistema](https://github.com/discordia-g12/org-docs/blob/main/docs/architecture/system_architecture.md).
+[arquitectura del sistema](https://github.com/discordia-g12/discordia-orchestrator/blob/develop/docs/ARQUITECTURA.md).
 
 ## Stack
 
@@ -181,3 +181,4 @@ tests/
 
 - [ADR-001: Permisos como bitmask](docs/ADR-001-permisos-como-bitmask.md) — modelo de roles, excepciones por canal y dueño.
 - [ADR-002: Suspensión de servidores](docs/ADR-002-suspension-de-servidores.md) — bloqueo, eventos y qué ve un miembro.
+- [ADR-003: Métricas de crecimiento de miembros](docs/ADR-003-metricas-de-crecimiento-de-miembros.md) — eventos de alta y baja y serie diaria calculada al consultar.

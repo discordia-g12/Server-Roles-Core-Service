@@ -5,7 +5,7 @@
 
 ## Contexto
 
-El [ADR 0003](https://github.com/discordia-g12/org-docs/blob/main/docs/architecture/decisions/0003-database-per-service-strategy.md)
+El [ADR 0003](https://github.com/discordia-g12/discordia-orchestrator/blob/develop/docs/adr/0003-database-per-service-strategy.md)
 del sistema define las tablas `roles` y `permissions` de esta base, pero no cómo se relacionan. Hacía falta un
 modelo que:
 
