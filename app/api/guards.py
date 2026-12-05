@@ -13,7 +13,7 @@ ALLOWED_WHILE_SUSPENDED = ("/leave",)
 
 
 async def reject_suspended_server(request: Request, db: AsyncSession = Depends(get_db)) -> None:
-    """Router-wide guard (docs/ADR-002-Suspension-de-Servidores.md): any route with {server_id} answers
+    """Router-wide guard (docs/ADR-002-suspension-de-servidores.md): any route with {server_id} answers
     403 server-suspended while the server is suspended. One place for the ~40 member routes (channels, roles,
     members, invites, moderation, transfers), so a new route cannot forget it.
 
