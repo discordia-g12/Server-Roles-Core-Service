@@ -22,6 +22,17 @@ from app.schemas.internal import (
 from app.services.premium import is_premium
 
 
+# Permisos que hacen moderador a un miembro: ver el registro de auditoría y recibir los reportes del servidor
+MODERATION_BITS = (
+    Permission.ADMINISTRATOR.value
+    | Permission.MANAGE_SERVER.value
+    | Permission.BAN_MEMBERS.value
+    | Permission.KICK_MEMBERS.value
+    | Permission.MUTE_MEMBERS.value
+    | Permission.VIEW_AUDIT_LOG.value
+)
+
+
 @dataclass
 class ChannelAccess:
     server_id: uuid.UUID
@@ -311,15 +322,7 @@ class ChannelAccessService:
         permissions_bitmask = effective_channel_permissions(
             role_bitmasks=role_bitmasks, role_overrides=[], member_overrides=[]
         )
-        moderation_bits = (
-            Permission.ADMINISTRATOR.value
-            | Permission.MANAGE_SERVER.value
-            | Permission.BAN_MEMBERS.value
-            | Permission.KICK_MEMBERS.value
-            | Permission.MUTE_MEMBERS.value
-            | Permission.VIEW_AUDIT_LOG.value
-        )
-        can_moderate = bool(permissions_bitmask & moderation_bits)
+        can_moderate = bool(permissions_bitmask & MODERATION_BITS)
         return ServerPermissionsResponse(
             server_id=str(server_id),
             user_id=user_id,

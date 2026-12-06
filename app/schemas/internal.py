@@ -74,6 +74,12 @@ class ServerMemberIdsResponse(BaseModel):
     user_ids: list[str]
 
 
+class ModeratorIdsResponse(BaseModel):
+    server_id: str
+    # El dueño y los miembros con algún permiso de moderación, sin duplicados
+    user_ids: list[str]
+
+
 class RoleMemberIdsResponse(BaseModel):
     server_id: str
     role_id: str

@@ -17,6 +17,7 @@ from app.schemas.internal import (
     ChannelViewersResponse,
     MessageCheckRequest,
     MessageCheckResponse,
+    ModeratorIdsResponse,
     RoleMemberIdsResponse,
     ServerActivityMetricsInternalResponse,
     ServerMemberIdsResponse,
@@ -29,6 +30,7 @@ from app.schemas.internal import (
 from app.services.banned_word import BannedWordService
 from app.services.case_file import CaseFileService
 from app.services.channel_access import ChannelAccessService, to_utc_iso
+from app.services.moderators import get_moderator_ids
 from app.services.premium import premium_until
 from app.services.role import RoleService
 from app.services.server import ServerService
@@ -208,3 +210,13 @@ async def server_summary(
     """Notification-Audit-Metrics, expediente de un servidor: dueño, miembros, suspensión y nivel de mejoras.
     404 si no existe."""
     return await CaseFileService().get_server_summary(db, server_id)
+
+
+@router.get("/servers/{server_id}/moderator-ids", response_model=ModeratorIdsResponse, status_code=200)
+async def server_moderator_ids(
+    server_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """Notification-Audit-Metrics: a quién avisarle de un reporte nuevo del servidor (el dueño y los miembros con
+    permisos de moderación). 404 si el servidor no existe."""
+    return {"server_id": str(server_id), "user_ids": await get_moderator_ids(db, server_id)}
