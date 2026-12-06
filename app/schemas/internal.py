@@ -15,6 +15,8 @@ class ChannelAccessResponse(BaseModel):
     can_mention_everyone: bool = False
     # Nivel de boost del servidor: Chat lo usa para el límite de adjuntos (25 MB desde el nivel 2)
     boost_level: int = 0
+    # Si el usuario tiene Premium: Chat lo usa para el límite de adjuntos (50 MB)
+    premium: bool = False
     # Roles del servidor que se pueden mencionar (todos menos el por defecto, que es @everyone)
     mentionable_role_ids: list[str] = []
     # MANAGE_MESSAGES en el canal: autoriza a moderadores a borrar mensajes de otros
@@ -109,6 +111,9 @@ class ServerActivityMetricsInternalResponse(BaseModel):
 class MessageCheckRequest(BaseModel):
     # Texto del mensaje que el usuario quiere enviar
     content: str
+    # Autor, para los emojis de Premium (animados y de otros servidores). Un Chat anterior no lo manda: sin él
+    # valen los emojis de este servidor, animados o no
+    user_id: str | None = Field(default=None, max_length=255)
 
 
 class ChannelEmojiResponse(BaseModel):
@@ -128,3 +133,10 @@ class MessageCheckResponse(BaseModel):
     # Emojis personalizados del servidor que el texto usa (`<:nombre:id>`), con lo que Chat guarda en el mensaje.
     # Vacío si no usa ninguno
     emojis: list[ChannelEmojiResponse] = Field(default_factory=list)
+
+
+class UserPremiumResponse(BaseModel):
+    user_id: str
+    premium: bool
+    # ISO 8601 en UTC con "Z", o null si no tiene Premium
+    premium_until: str | None = None

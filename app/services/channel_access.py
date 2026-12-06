@@ -19,6 +19,7 @@ from app.schemas.internal import (
     ServerPermissionsResponse,
     VisibleChannelsResponse,
 )
+from app.services.premium import is_premium
 
 
 @dataclass
@@ -198,6 +199,7 @@ class ChannelAccessService:
         return ChannelAccessResponse(
             server_id=str(access.server_id),
             boost_level=await self.repo.get_boost_level(db, access.server_id),
+            premium=await is_premium(db, user_id),
             can_send=has_send_permission and mute is None,
             muted_until=muted_until,
             can_mention_everyone=can_mention_everyone,

@@ -51,7 +51,7 @@ Workers, opcionales y desde el host. Sin ellos la API funciona y los eventos esp
 docker run -d --name server-roles-rabbitmq -p 5672:5672 -p 15672:15672 \
   -e RABBITMQ_DEFAULT_USER=admin -e RABBITMQ_DEFAULT_PASS=admin rabbitmq:3-management-alpine
 RABBITMQ_HOST=localhost python -m app.workers.outbox_publisher    # publica el outbox
-RABBITMQ_HOST=localhost python -m app.workers.payments_events     # consume el nivel de boost (otra terminal)
+RABBITMQ_HOST=localhost python -m app.workers.payments_events     # consume nivel de boost y Premium (otra terminal)
 ```
 
 Para levantarlo con el Gateway y los demás servicios, usar el compose de
@@ -123,11 +123,12 @@ Bajo `/internal`. **No pasan por Kong y no tienen autenticación:** solo se lleg
 
 | Ruta | Quién | Para qué |
 |---|---|---|
-| `GET /channels/{id}/access` | Chat | Si ve el canal y qué puede hacer en él |
+| `GET /channels/{id}/access` | Chat | Si ve el canal, qué puede hacer en él, nivel de boost y si tiene Premium |
+| `GET /users/{id}/premium` | Chat | Si tiene Premium y hasta cuándo (adjuntos en mensajes directos) |
 | `GET /users/{id}/visible-channels` | Chat | Canales visibles y roles (no leídos, menciones, búsqueda) |
 | `GET /servers/{id}/member-ids` | Chat | Avisar cambios del servidor |
-| `POST /channels/{id}/check-message` | Chat | Palabras prohibidas y emojis antes de guardar un mensaje |
-| `GET /channels/{id}/emojis/{emoji_id}` | Chat | Validar una reacción con emoji personalizado |
+| `POST /channels/{id}/check-message` | Chat | Palabras prohibidas y emojis antes de guardar un mensaje (`user_id` para los de Premium) |
+| `GET /channels/{id}/emojis/{emoji_id}` | Chat | Validar una reacción con emoji personalizado (`?user_id=` para los de Premium) |
 | `GET /channels/{id}/can-send` | Chat (versiones viejas) | Deprecado, reemplazado por `access` |
 | `GET /channels/{id}/can-connect` | Voice | Entrar a una llamada y qué puede publicar |
 | `POST /channels/{id}/viewers` | Notification | Filtrar quiénes ven el canal |
@@ -149,8 +150,15 @@ consumidores deduplican por `message_id`.
 | `channel.created`, `.updated`, `.deleted` | Notification; Chat (`deleted`) |
 | `category.created`, `.updated`, `.deleted`, `channels.reordered`, `categories.reordered` | Notification (`category.*`); los `reordered` no tienen consumidor en el backend |
 
-Consume `server.boost_level_changed` de `payments.events`: actualiza el nivel de boost del servidor. Es idempotente
-y lo que no se puede procesar va a la DLQ.
+Consume de `payments.events`, en una sola cola (`PAYMENTS_QUEUE`):
+
+- `server.boost_level_changed`: actualiza el nivel de boost del servidor.
+- `premium.activated` y `premium.renewed`: guarda hasta cuándo el usuario tiene Premium (`user_premium`), quedándose
+  con la fecha mayor. Con Premium, en mensajes y reacciones se pueden usar emojis animados y los de cualquier
+  servidor del que sea miembro; sin Premium, solo los estáticos del servidor del canal (403 `premium-required` en
+  reacciones). Si Chat no manda `user_id`, queda la regla de antes (los del servidor, animados o no).
+
+Los dos son idempotentes y lo que no se puede procesar va a la DLQ.
 
 ## Estructura
 

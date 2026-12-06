@@ -12,6 +12,7 @@ from app.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    PremiumRequiredError,
     ServerNotFoundError,
     ServerSuspendedError,
     UnprocessableEntityError,
@@ -21,10 +22,15 @@ from app.repositories.channel_access import ChannelAccessRepository
 from app.repositories.server import ServerRepository
 from app.repositories.server_emoji import ServerEmojiRepository
 from app.schemas.internal import ChannelEmojiResponse, MessageCheckResponse
+from app.services.premium import is_premium
+from app.services.server_emoji import usable_emoji
 
 MAX_BANNED_WORDS_PER_SERVER = 500
 BLOCKED_REASON = "Tu mensaje no se envió porque contiene palabras prohibidas en este servidor."
 EMOJI_UNAVAILABLE_REASON = "Tu mensaje no se envió porque usa un emoji que no está disponible en este servidor."
+PREMIUM_EMOJI_REASON = (
+    "Tu mensaje no se envió: los emojis animados y los de otros servidores son un beneficio de Premium."
+)
 
 MANAGE_BANNED_WORDS_BITS = (
     Permission.ADMINISTRATOR.value | Permission.MANAGE_SERVER.value | Permission.MANAGE_MESSAGES.value
@@ -76,9 +82,12 @@ class BannedWordService:
             raise NotFoundError("Banned word not found.")
         await self.repo.remove_word(db, entry, removed_by=user_id)
 
-    async def check_message(self, db: AsyncSession, channel_id: uuid.UUID, content: str) -> MessageCheckResponse:
-        """Chat, antes de guardar un mensaje: ¿los emojis personalizados que usa (`<:nombre:id>`) están activos, son de
-        este servidor y el nombre del token es el del emoji? Si es así, los devuelve para que Chat los guarde en el
+    async def check_message(
+        self, db: AsyncSession, channel_id: uuid.UUID, content: str, user_id: str | None = None
+    ) -> MessageCheckResponse:
+        """Chat, antes de guardar un mensaje: ¿los emojis personalizados que usa (`<:nombre:id>`) los puede usar el
+        autor en este canal (usable_emoji: de este servidor, o con Premium animados y de otros servidores suyos) y
+        el nombre del token es el del emoji? Si es así, los devuelve para que Chat los guarde en el
         mensaje. ¿Y el texto contiene alguna palabra prohibida del servidor? Eso se mira sin los tokens: el nombre de
         un emoji lo puso quien lo subió, no quien escribe, y no tiene por qué impedir usarlo."""
         channel = await self.access_repo.get_channel(db, channel_id)
@@ -91,10 +100,15 @@ class BannedWordService:
         # palabra en el token, que no se revisa como texto
         found = {}
         emojis = []
-        for token_name, emoji_id in extract_emoji_tokens(content):
+        tokens = list(extract_emoji_tokens(content))
+        premium = bool(tokens) and user_id is not None and await is_premium(db, user_id)
+        for token_name, emoji_id in tokens:
             if emoji_id not in found:
-                emoji = await self.emoji_repo.get_active_by_id(db, channel.server_id, emoji_id)
-                if not emoji:
+                try:
+                    emoji = await usable_emoji(db, self.emoji_repo, channel.server_id, emoji_id, user_id, premium)
+                except PremiumRequiredError:
+                    return MessageCheckResponse(allowed=False, reason=PREMIUM_EMOJI_REASON)
+                except NotFoundError:
                     return MessageCheckResponse(allowed=False, reason=EMOJI_UNAVAILABLE_REASON)
                 found[emoji_id] = emoji
                 emojis.append(

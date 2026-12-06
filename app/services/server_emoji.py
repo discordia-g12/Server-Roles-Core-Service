@@ -13,19 +13,54 @@ from app.exceptions import (
     EmojiSlotsFullError,
     ForbiddenError,
     NotFoundError,
+    PremiumRequiredError,
     ServerNotFoundError,
     ServerSuspendedError,
     UnprocessableEntityError,
 )
+from app.models.server_emoji import ServerEmoji
 from app.repositories.channel_access import ChannelAccessRepository
 from app.repositories.server import ServerRepository
 from app.repositories.server_emoji import ServerEmojiRepository
 from app.services import storage
 from app.services.image import normalize_emoji
+from app.services.premium import is_premium
 
 EMOJIS_PREFIX = "server-emojis"
 MANAGE_EMOJIS_BITS = Permission.ADMINISTRATOR.value | Permission.MANAGE_SERVER.value
 NAME_TAKEN = "There is already an emoji with that name in this server."
+
+
+async def usable_emoji(
+    db: AsyncSession,
+    repo: ServerEmojiRepository,
+    server_id: uuid.UUID,
+    emoji_id: uuid.UUID,
+    user_id: str | None,
+    premium: bool,
+) -> ServerEmoji:
+    """
+    El emoji personalizado que `user_id` puede usar en un canal de `server_id` (mensaje o reacción):
+    - Los del servidor del canal, si no son animados.
+    - Con Premium, también los animados y los de cualquier servidor del que sea miembro (ADR-011 de Payments).
+    NotFoundError si no existe para él (eliminado, o de un servidor ajeno); PremiumRequiredError si existe pero
+    hace falta Premium. Sin `user_id` (un Chat anterior que no lo manda) queda la regla de antes: los del
+    servidor del canal, animados o no.
+    """
+    emoji = await repo.get_active_by_id(db, server_id, emoji_id)
+    if user_id is None:
+        if not emoji:
+            raise NotFoundError("Emoji not found.")
+        return emoji
+    if not emoji:
+        emoji = await repo.get_active_in_member_servers(db, user_id, emoji_id)
+        if not emoji:
+            raise NotFoundError("Emoji not found.")
+        if not premium:
+            raise PremiumRequiredError()
+    if emoji.animated and not premium:
+        raise PremiumRequiredError()
+    return emoji
 
 
 class ServerEmojiService:
@@ -96,15 +131,16 @@ class ServerEmojiService:
         # Solo se marca como eliminado, la imagen queda para que los mensajes viejos que lo usan sigan viendose
         await self.repo.soft_delete(db, emoji, deleted_by=user_id)
 
-    async def get_channel_emoji(self, db: AsyncSession, channel_id: uuid.UUID, emoji_id: uuid.UUID):
-        """Chat, al reaccionar con un emoji personalizado: el emoji tiene que ser de este servidor y estar activo.
-        Uno eliminado o de otro servidor no existe para esto (404): ya no se puede usar en reacciones nuevas."""
+    async def get_channel_emoji(
+        self, db: AsyncSession, channel_id: uuid.UUID, emoji_id: uuid.UUID, user_id: str | None = None
+    ):
+        """Chat, al reaccionar con un emoji personalizado: el emoji tiene que estar activo y poder usarlo
+        `user_id` en este canal (usable_emoji). Uno eliminado o de un servidor ajeno no existe para esto (404); uno
+        animado o de otro servidor suyo sin Premium, 403 premium-required."""
         channel = await self.access_repo.get_channel(db, channel_id)
         if not channel:
             raise ChannelNotFoundError()
         if await self.access_repo.is_server_suspended(db, channel.server_id):
             raise ServerSuspendedError()
-        emoji = await self.repo.get_active_by_id(db, channel.server_id, emoji_id)
-        if not emoji:
-            raise NotFoundError("Emoji not found.")
-        return emoji
+        premium = user_id is not None and await is_premium(db, user_id)
+        return await usable_emoji(db, self.repo, channel.server_id, emoji_id, user_id, premium)
