@@ -1,6 +1,9 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.admin import AdminServerResponse
 
 MAX_VIEWER_CANDIDATES = 5000
 
@@ -68,6 +71,12 @@ class ServerPermissionsResponse(BaseModel):
 class ServerMemberIdsResponse(BaseModel):
     server_id: str
     # Ids de usuario de todos los miembros, incluido el dueño
+    user_ids: list[str]
+
+
+class ModeratorIdsResponse(BaseModel):
+    server_id: str
+    # El dueño y los miembros con algún permiso de moderación, sin duplicados
     user_ids: list[str]
 
 
@@ -140,3 +149,30 @@ class UserPremiumResponse(BaseModel):
     premium: bool
     # ISO 8601 en UTC con "Z", o null si no tiene Premium
     premium_until: str | None = None
+
+
+class UserServerEntry(BaseModel):
+    """Un servidor donde está el usuario, para su expediente en el backoffice."""
+
+    id: uuid.UUID
+    name: str
+    icon_url: str | None = None
+    # Si es el dueño (el dueño también figura como miembro)
+    is_owner: bool
+    joined_at: datetime
+    member_count: int
+    is_suspended: bool
+
+
+class UserServersResponse(BaseModel):
+    """Notification-Audit-Metrics: los servidores de un usuario, del ingreso más reciente al más viejo."""
+
+    user_id: str
+    servers: list[UserServerEntry]
+
+
+class CaseServerResponse(AdminServerResponse):
+    """Notification-Audit-Metrics: un servidor para su expediente (lo del listado del backoffice y algo más)."""
+
+    description: str | None = None
+    boost_level: int = 0
