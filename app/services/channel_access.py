@@ -21,7 +21,6 @@ from app.schemas.internal import (
 )
 from app.services.premium import is_premium
 
-
 # Permisos que hacen moderador a un miembro: ver el registro de auditoría y recibir los reportes del servidor
 MODERATION_BITS = (
     Permission.ADMINISTRATOR.value
