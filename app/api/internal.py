@@ -10,6 +10,7 @@ from app.repositories.server import ServerRepository
 from app.schemas.internal import (
     CanConnectResponse,
     CanSendResponse,
+    CaseServerResponse,
     ChannelAccessResponse,
     ChannelEmojiResponse,
     ChannelViewersRequest,
@@ -22,9 +23,11 @@ from app.schemas.internal import (
     ServerPermissionsResponse,
     ServersCreatedMetricsResponse,
     UserPremiumResponse,
+    UserServersResponse,
     VisibleChannelsResponse,
 )
 from app.services.banned_word import BannedWordService
+from app.services.case_file import CaseFileService
 from app.services.channel_access import ChannelAccessService, to_utc_iso
 from app.services.premium import premium_until
 from app.services.role import RoleService
@@ -185,3 +188,23 @@ async def user_premium(user_id: str, db: AsyncSession = Depends(get_db)):
     return UserPremiumResponse(
         user_id=user_id, premium=until is not None, premium_until=to_utc_iso(until) if until else None
     )
+
+
+@router.get("/users/{user_id}/servers", response_model=UserServersResponse, status_code=200)
+async def user_servers(
+    user_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Notification-Audit-Metrics, expediente de un usuario: los servidores donde es miembro, con si es el dueño,
+    cuándo entró y si están suspendidos. 200 con lista vacía si no está en ninguno."""
+    return await CaseFileService().get_user_servers(db, user_id)
+
+
+@router.get("/servers/{server_id}/summary", response_model=CaseServerResponse, status_code=200)
+async def server_summary(
+    server_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    """Notification-Audit-Metrics, expediente de un servidor: dueño, miembros, suspensión y nivel de mejoras.
+    404 si no existe."""
+    return await CaseFileService().get_server_summary(db, server_id)
