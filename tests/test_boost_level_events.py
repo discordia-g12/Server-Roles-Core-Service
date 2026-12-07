@@ -151,10 +151,12 @@ def test_bajar_del_nivel_3_libera_la_invitacion_propia():
 
 
 class FakeMessage:
-    """Lo que usa handle_message de un mensaje de aio-pika: body, message_id y process() (ack o rechazo)."""
+    """Lo que usa handle_message de un mensaje de aio-pika: body, routing_key, message_id y process() (ack o
+    rechazo)."""
 
-    def __init__(self, payload) -> None:
+    def __init__(self, payload, routing_key: str = "server.boost_level_changed") -> None:
         self.body = json.dumps(payload).encode() if not isinstance(payload, bytes) else payload
+        self.routing_key = routing_key
         self.message_id = str(uuid.uuid4())
         self.acked = False
         self.rejected = False

@@ -1,5 +1,5 @@
 """
-Beneficios de los niveles de boost que aplica Server-Roles (ADR-001 de Payments §2.10). El nivel lo decide Payments
+Beneficios de los niveles de boost que aplica Server-Roles (ADR-008 de Payments). El nivel lo decide Payments
 y llega con el evento server.boost_level_changed (app/workers/payments_events.py).
 """
 

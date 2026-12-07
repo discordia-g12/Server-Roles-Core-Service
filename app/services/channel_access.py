@@ -19,6 +19,17 @@ from app.schemas.internal import (
     ServerPermissionsResponse,
     VisibleChannelsResponse,
 )
+from app.services.premium import is_premium
+
+# Permisos que hacen moderador a un miembro: ver el registro de auditoría y recibir los reportes del servidor
+MODERATION_BITS = (
+    Permission.ADMINISTRATOR.value
+    | Permission.MANAGE_SERVER.value
+    | Permission.BAN_MEMBERS.value
+    | Permission.KICK_MEMBERS.value
+    | Permission.MUTE_MEMBERS.value
+    | Permission.VIEW_AUDIT_LOG.value
+)
 
 
 @dataclass
@@ -198,6 +209,7 @@ class ChannelAccessService:
         return ChannelAccessResponse(
             server_id=str(access.server_id),
             boost_level=await self.repo.get_boost_level(db, access.server_id),
+            premium=await is_premium(db, user_id),
             can_send=has_send_permission and mute is None,
             muted_until=muted_until,
             can_mention_everyone=can_mention_everyone,
@@ -309,15 +321,7 @@ class ChannelAccessService:
         permissions_bitmask = effective_channel_permissions(
             role_bitmasks=role_bitmasks, role_overrides=[], member_overrides=[]
         )
-        moderation_bits = (
-            Permission.ADMINISTRATOR.value
-            | Permission.MANAGE_SERVER.value
-            | Permission.BAN_MEMBERS.value
-            | Permission.KICK_MEMBERS.value
-            | Permission.MUTE_MEMBERS.value
-            | Permission.VIEW_AUDIT_LOG.value
-        )
-        can_moderate = bool(permissions_bitmask & moderation_bits)
+        can_moderate = bool(permissions_bitmask & MODERATION_BITS)
         return ServerPermissionsResponse(
             server_id=str(server_id),
             user_id=user_id,

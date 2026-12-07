@@ -1,5 +1,5 @@
 """
-Nivel de boost de un servidor (ADR-001 de Payments §2.10). Payments lo decide y lo publica con
+Nivel de boost de un servidor (ADR-008 de Payments). Payments lo decide y lo publica con
 server.boost_level_changed en payments.events; el consumidor (app/workers/payments_events.py) llama a
 apply_boost_level.
 """

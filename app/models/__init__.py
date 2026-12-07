@@ -14,8 +14,10 @@ from app.models.server_member import ServerMember
 from app.models.server_member_event import ServerMemberEvent
 from app.models.server_mute import ServerMute
 from app.models.server_ownership_transfer import ServerOwnershipTransfer
+from app.models.user_premium import UserPremium
 
 __all__ = [
+    "UserPremium",
     "Server",
     "Category",
     "Channel",

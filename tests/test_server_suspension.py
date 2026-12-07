@@ -1,4 +1,4 @@
-"""Suspender un servidor completo (backoffice) y levantar la suspensión. docs/ADR-002-Suspension-de-Servidores.md"""
+"""Suspender un servidor completo (backoffice) y levantar la suspensión. docs/ADR-002-suspension-de-servidores.md"""
 
 import asyncio
 import uuid

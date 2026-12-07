@@ -20,7 +20,7 @@ def _utcnow() -> datetime:
 
 
 class ServerSuspensionService:
-    """Suspender y levantar la suspensión de un servidor (docs/ADR-002-Suspension-de-Servidores.md).
+    """Suspender y levantar la suspensión de un servidor (docs/ADR-002-suspension-de-servidores.md).
 
     El servidor se identifica solo por su id: el nombre no es único. No se borra ni se cambia nada del contenido;
     el bloqueo lo hacen reject_suspended_server (rutas del servidor) y ChannelAccessService (Chat y Voz). El cambio

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.server import Server
 from app.models.server_emoji import ServerEmoji
+from app.models.server_member import ServerMember
 from app.repositories.outbox import add_outbox_event
 
 
@@ -41,6 +42,23 @@ class ServerEmojiRepository:
     ) -> ServerEmoji | None:
         query = select(ServerEmoji).where(
             ServerEmoji.server_id == server_id, ServerEmoji.id == emoji_id, ServerEmoji.deleted_at.is_(None)
+        )
+        return (await db.execute(query)).scalar_one_or_none()
+
+    async def get_active_in_member_servers(
+        self, db: AsyncSession, user_id: str, emoji_id: uuid.UUID
+    ) -> ServerEmoji | None:
+        """El emoji activo, si es de un servidor (no suspendido) del que el usuario es miembro."""
+        query = (
+            select(ServerEmoji)
+            .join(ServerMember, ServerMember.server_id == ServerEmoji.server_id)
+            .join(Server, Server.id == ServerEmoji.server_id)
+            .where(
+                ServerEmoji.id == emoji_id,
+                ServerEmoji.deleted_at.is_(None),
+                ServerMember.user_id == user_id,
+                Server.suspended_at.is_(None),
+            )
         )
         return (await db.execute(query)).scalar_one_or_none()
 

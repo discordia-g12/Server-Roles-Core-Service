@@ -181,3 +181,13 @@ class VanityCodeTakenError(ConflictError):
 
     def __init__(self, detail: str = "That invite code is already taken."):
         super().__init__(detail)
+
+
+class PremiumRequiredError(ForbiddenError):
+    """The custom emoji is animated or belongs to another server: using it is a Premium benefit (ADR-011 of
+    Payments). Chat reads `type` to tell it apart from a suspended server (both are 403)."""
+
+    type = f"{PROBLEM_TYPE_BASE}/premium-required"
+
+    def __init__(self, detail: str = "Animated emojis and emojis from other servers require Premium."):
+        super().__init__(detail)

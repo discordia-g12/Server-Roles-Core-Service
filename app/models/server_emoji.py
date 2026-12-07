@@ -32,7 +32,7 @@ class ServerEmoji(Base):
     name: Mapped[str] = mapped_column(String(32), nullable=False)
     normalized_name: Mapped[str] = mapped_column(String(32), nullable=False)
     image_url: Mapped[str] = mapped_column(String(500), nullable=False)
-    # Animado (GIF o WebP animado): usarlo en mensajes y reacciones es beneficio del Plan Premium (lo aplica Chat)
+    # Animado (GIF o WebP animado): usarlo en mensajes y reacciones es de Premium (services/server_emoji.py)
     animated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     created_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
