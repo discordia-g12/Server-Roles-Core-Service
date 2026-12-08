@@ -107,7 +107,7 @@ def test_owner_uploads_emoji_and_it_is_listed(fake_storage):
     assert body["name"] == "Pelota"
     assert body["animated"] is False
     assert body["image_url"] == fake_storage["uploaded"][-1]["url"]
-    assert fake_storage["uploaded"][-1]["prefix"] == f"server-emojis/{server_id}"
+    assert fake_storage["uploaded"][-1]["prefix"] == f"server-icons/emojis/{server_id}"
     with Image.open(io.BytesIO(fake_storage["uploaded"][-1]["contents"])) as stored:
         assert stored.format == "WEBP" and stored.size == (128, 128)
     assert len(_events(server_id)) == 1
